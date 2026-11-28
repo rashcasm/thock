@@ -31,6 +31,11 @@ PLIST
 
 # Ad-hoc signature unless SIGN_ID names a real identity. With ad-hoc signing,
 # macOS forgets the Input Monitoring permission every time you rebuild.
+# Use the local self-signed "Thock Local Signing" identity when present, so the
+# Input Monitoring permission survives rebuilds.
+if [[ -z "${SIGN_ID:-}" ]]; then
+    SIGN_ID=$(security find-identity -p codesigning 2>/dev/null | awk '/"Thock Local Signing"/ {print $2; exit}')
+fi
 codesign --force --sign "${SIGN_ID:--}" --identifier local.thock.app "$APP"
 echo "Built $APP"
 

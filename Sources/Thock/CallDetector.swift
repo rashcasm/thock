@@ -27,9 +27,20 @@ enum CallDetector {
             var pidAddr = address(kAudioProcessPropertyPID)
             s = UInt32(MemoryLayout<pid_t>.size)
             AudioObjectGetPropertyData(id, &pidAddr, 0, nil, &s, &pid)
-            if pid != me { return true }
+            if pid != me && !isSystemService(pid) { return true }
         }
         return false
+    }
+
+    /// macOS daemons (e.g. corespeechd for "Hey Siri", historicalaudiod) keep the mic open all the time.
+    /// They aren't calls, so skip anything living in system folders. Apple apps like FaceTime
+    /// live in /System/Applications and still count.
+    private static func isSystemService(_ pid: pid_t) -> Bool {
+        var buf = [CChar](repeating: 0, count: 4096)
+        guard proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 else { return false }
+        let path = String(cString: buf)
+        if path.hasPrefix("/System/Applications/") { return false }
+        return ["/System/", "/usr/", "/Library/Apple/"].contains { path.hasPrefix($0) }
     }
 
     private static func defaultInputRunning() -> Bool {
