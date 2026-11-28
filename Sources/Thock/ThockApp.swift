@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct ThockApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel.shared
 
     var body: some Scene {
@@ -14,152 +15,66 @@ struct ThockApp: App {
     }
 }
 
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = AppModel.shared
+        // Show the window once on first launch so people find it.
+        if !UserDefaults.standard.bool(forKey: "seenMainWindow") {
+            UserDefaults.standard.set(true, forKey: "seenMainWindow")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MainWindowController.shared.show() }
+        }
+    }
+
+    /// Opening Thock again (Finder, Spotlight, Dock) brings up the window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        MainWindowController.shared.show()
+        return true
+    }
+}
+
+/// Quick controls in the menu bar. Everything else lives in the Thock window.
 struct MenuView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            header
-            if !model.hasPermission || model.needsRelaunch { permissionCard }
-            switches
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .center) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Thock").font(.system(size: 15, weight: .semibold))
+                    Text(statusLine).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                }
+                Spacer()
+                Toggle("Sound on", isOn: $model.enabled).toggleStyle(.switch).labelsHidden()
+            }
+            if !model.hasPermission || model.needsRelaunch { PermissionCard(model: model) }
+            PresetRow(model: model)
+            SwitchPicker(model: model)
+            VolumeSlider(model: model).font(.caption)
             Divider()
-            sliders
-            Divider()
-            toggles
-            Divider()
-            footer
+            HStack {
+                Button {
+                    MainWindowController.shared.show()
+                } label: {
+                    Label("Open Thock…", systemImage: "macwindow")
+                }
+                .controlSize(.small)
+                Spacer()
+                Text("⌃⌥⌘K").font(.caption).foregroundStyle(.secondary)
+                Button("Quit") { NSApp.terminate(nil) }.controlSize(.small)
+            }
         }
         .padding(14)
         .frame(width: 340)
     }
 
-    private var header: some View {
-        HStack(alignment: .center) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Thock").font(.system(size: 15, weight: .semibold))
-                Text(statusLine).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-            }
-            Spacer()
-            Toggle("Sound on", isOn: $model.enabled).toggleStyle(.switch).labelsHidden()
-        }
-    }
-
     private var statusLine: String {
         var s = "\(model.wpm) wpm · \(model.todayCount.formatted()) keys today"
-        if model.onCall && model.callMode != .keep {
-            s += model.callMode == .mute ? " · muted for call" : " · softer for call"
+        if let p = model.activePresetName { s = "\(p) · " + s }
+        if let r = model.silenceReason, r != "Sound off" {
+            s = r + " · " + s
+        } else if model.onCall && model.callMode == .softer {
+            s += " · softer for call"
         }
         return s
-    }
-
-    private var permissionCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(model.needsRelaunch ? "Permission granted" : "Allow Input Monitoring",
-                  systemImage: "keyboard.badge.exclamationmark")
-                .font(.system(size: 12, weight: .semibold))
-            Text(model.needsRelaunch
-                 ? "Relaunch Thock so it can start listening for key presses."
-                 : "Thock needs this to hear key presses in other apps. It only reads which key went down, never what you type.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Button(model.needsRelaunch ? "Relaunch" : "Open System Settings") {
-                model.needsRelaunch ? model.relaunch() : model.openInputMonitoringSettings()
-            }
-            .controlSize(.small)
-        }
-        .padding(10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.orange.opacity(0.12)))
-    }
-
-    private var switches: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(Family.allCases, id: \.self) { family in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(family.rawValue.uppercased())
-                        .font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
-                        ForEach(SwitchProfile.all.filter { $0.family == family }) { profile in
-                            switchButton(profile)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func switchButton(_ p: SwitchProfile) -> some View {
-        let selected = p.id == model.profileID
-        return Button {
-            model.profileID = p.id  // also plays a short demo
-        } label: {
-            VStack(spacing: 1) {
-                Text(p.name).font(.system(size: 12, weight: .medium))
-                Text(p.blurb).font(.system(size: 9)).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 7)
-                .fill(selected ? Color.accentColor.opacity(0.22) : Color.primary.opacity(0.06)))
-            .overlay(RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(selected ? Color.accentColor : .clear, lineWidth: 1))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("\(p.name): click to select and hear it")
-    }
-
-    private var sliders: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Image(systemName: "speaker.fill").frame(width: 34)
-                Slider(value: $model.volume, in: 0...1)
-                Image(systemName: "speaker.wave.3.fill").frame(width: 34)
-            }
-            HStack(spacing: 8) {
-                Text("Warm").frame(width: 34)
-                Slider(value: $model.tone, in: -1...1) { editing in
-                    if !editing { model.reload(demo: true) }
-                }
-                Text("Bright").frame(width: 34)
-            }
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-    }
-
-    private var toggles: some View {
-        VStack(spacing: 6) {
-            row("Spatial audio", $model.spatial)
-            row("Key release sound", $model.keyRelease)
-            row("Mouse clicks", $model.mouseClicks)
-            row("Launch at login", $model.launchAtLogin)
-            HStack {
-                Text("When the mic is in use")
-                Spacer()
-                Picker("When the mic is in use", selection: $model.callMode) {
-                    ForEach(CallMode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 160)
-            }
-        }
-        .font(.system(size: 12))
-    }
-
-    private func row(_ title: String, _ binding: Binding<Bool>) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Toggle(title, isOn: binding).toggleStyle(.switch).controlSize(.mini).labelsHidden()
-        }
-    }
-
-    private var footer: some View {
-        HStack {
-            Text("⌃⌥⌘K turns sound on or off").font(.caption).foregroundStyle(.secondary)
-            Spacer()
-            Button("Quit") { NSApp.terminate(nil) }.controlSize(.small)
-        }
     }
 }

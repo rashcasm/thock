@@ -16,6 +16,15 @@ enum KeyLayout {
         table[code] ?? KeyInfo(x: 0.5, category: .normal)
     }
 
+    /// A fixed, per-key pitch ratio (about ±3.5%), so every key has its own voice like on a real board.
+    static func pitch(_ code: UInt16) -> Double {
+        var h = UInt32(code) &+ 0x9E37
+        h = (h ^ (h >> 7)) &* 2654435761
+        h ^= h >> 15
+        let u = Double(h % 1001) / 1000  // 0…1
+        return 1 + (u * 2 - 1) * 0.035
+    }
+
     private static let table: [UInt16: KeyInfo] = {
         // (keycode, width in key units) per row, left to right.
         let rows: [[(UInt16, Double)]] = [
