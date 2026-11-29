@@ -6,9 +6,11 @@ A menu bar app that gives your Mac keyboard the sound of mechanical switches. Ev
 - Separate press and release sounds, plus heavier ones for space, return, delete and shift
 - Spatial audio: keys on the left play on the left
 - Optional mouse-click sounds
-- Goes softer or silent when another app is using the mic (calls)
+- Goes softer or silent the moment another app starts using the mic (calls)
+- Stays silent in apps you pick, e.g. Terminal or your video-call app
 - ⌃⌥⌘K turns sound on or off from anywhere
 - Live words-per-minute and a daily key count (key presses only, never the text)
+- A log of why sound turned on, off or softer (menu → Log, or `~/Library/Logs/Thock/Thock.log`). It never records keys or text
 
 ## Build & install
 

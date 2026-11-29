@@ -30,8 +30,12 @@ final class InputMonitor {
             tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly,
             eventsOfInterest: mask, callback: tapCallback,
             userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return false }
+        ) else {
+            Log.info("Couldn't start the key listener (is Thock allowed in Input Monitoring?)")
+            return false
+        }
         self.tap = tap
+        Log.info("Listening for key presses")
 
         let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
         let thread = Thread {
@@ -54,6 +58,7 @@ final class InputMonitor {
     fileprivate func handle(_ type: CGEventType, _ event: CGEvent) {
         switch type {
         case .tapDisabledByTimeout, .tapDisabledByUserInput:
+            Log.info("macOS paused the key listener (\(type == .tapDisabledByTimeout ? "timeout" : "user input")); resuming it")
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
 
         case .keyDown:

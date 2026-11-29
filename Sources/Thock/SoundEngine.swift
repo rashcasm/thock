@@ -32,7 +32,10 @@ final class SoundEngine {
         // Output device changed (headphones plugged in, AirPods connected...): restart.
         NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
-        ) { [weak self] _ in self?.start() }
+        ) { [weak self] _ in
+            Log.info("Audio output changed (e.g. headphones); restarting audio")
+            self?.start()
+        }
         start()
     }
 
@@ -44,7 +47,7 @@ final class SoundEngine {
             }
             voices.forEach { $0.play() }
         } catch {
-            NSLog("Thock: audio engine failed to start: \(error)")
+            Log.info("Audio engine failed to start: \(error.localizedDescription)")
         }
     }
 

@@ -27,6 +27,8 @@ struct MenuView: View {
             Divider()
             toggles
             Divider()
+            silentApps
+            Divider()
             footer
         }
         .padding(14)
@@ -46,7 +48,9 @@ struct MenuView: View {
 
     private var statusLine: String {
         var s = "\(model.wpm) wpm · \(model.todayCount.formatted()) keys today"
-        if model.onCall && model.callMode != .keep {
+        if model.currentAppMuted, let app = model.currentApp {
+            s += " · silent in \(app.localizedName ?? "this app")"
+        } else if model.onCall && model.callMode != .keep {
             s += model.callMode == .mute ? " · muted for call" : " · softer for call"
         }
         return s
@@ -147,6 +151,36 @@ struct MenuView: View {
         .font(.system(size: 12))
     }
 
+    private var silentApps: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Silent in apps")
+                Spacer()
+                Button("Add…") { model.addMutedAppsFromPanel() }
+                    .controlSize(.mini)
+                    .help("Pick apps where Thock should stay quiet")
+            }
+            if let app = model.currentApp, let id = app.bundleIdentifier {
+                row("Silent in \(app.localizedName ?? AppModel.appName(id))", Binding(
+                    get: { model.mutedApps.contains(id) },
+                    set: { model.setMuted(id, $0) }))
+            }
+            ForEach(model.mutedApps.filter { $0 != model.currentApp?.bundleIdentifier }, id: \.self) { id in
+                HStack {
+                    Text(AppModel.appName(id)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button { model.setMuted(id, false) } label: {
+                        Image(systemName: "xmark.circle.fill")
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .help("Play sounds in \(AppModel.appName(id)) again")
+                }
+            }
+        }
+        .font(.system(size: 12))
+    }
+
     private func row(_ title: String, _ binding: Binding<Bool>) -> some View {
         HStack {
             Text(title)
@@ -159,6 +193,9 @@ struct MenuView: View {
         HStack {
             Text("⌃⌥⌘K turns sound on or off").font(.caption).foregroundStyle(.secondary)
             Spacer()
+            Button("Log") { NSWorkspace.shared.open(Log.fileURL) }
+                .controlSize(.small)
+                .help("Open Thock's log: why sound turned on, off or softer")
             Button("Quit") { NSApp.terminate(nil) }.controlSize(.small)
         }
     }
